@@ -1,5 +1,6 @@
+import { ResourceUnavailable } from "@/components/feedback/resource-unavailable";
 import { DeadlineCalculator } from "@/components/calculator/deadline-calculator";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireSupabaseRenderContext } from "@/lib/supabase/server";
 import type { DeadlineCalculatorValues } from "@/lib/calculator-schema";
 import { getCurrentUserDraft } from "@/services/drafts/drafts.queries";
 import { getCurrentUserSavedEstimates } from "@/services/estimates/saved-estimates.queries";
@@ -8,28 +9,23 @@ import { getCurrentUserActiveRoomOptions } from "@/services/user-rooms/user-room
 import { mapStatisticsToProductivityProfile } from "@/services/user-statistics.service";
 
 export default async function CalculateDeadlinePage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = supabase ? await supabase.auth.getUser() : { data: { user: null } };
-  const { data: statistics } =
-    supabase && user
-      ? await supabase
-          .from("user_statistics")
-          .select("*")
-          .eq("user_id", user.id)
-          .maybeSingle()
-      : { data: null };
-  const { data: historicalProjects } =
-    supabase && user
-      ? await supabase
-          .from("projects")
-          .select("total_square_meters,actual_days,predicted_days,completed_at")
-          .eq("user_id", user.id)
-          .not("actual_days", "is", null)
-          .order("completed_at", { ascending: false })
-          .limit(40)
-      : { data: [] };
+  const { supabase, user } = await requireSupabaseRenderContext();
+
+  const [statisticsResponse, historyResponse] = await Promise.all([
+    supabase.from("user_statistics").select("*").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("projects")
+      .select("total_square_meters,actual_days,predicted_days,completed_at")
+      .eq("user_id", user.id)
+      .not("actual_days", "is", null)
+      .order("completed_at", { ascending: false })
+      .limit(40),
+  ]);
+  if (statisticsResponse.error || historyResponse.error) {
+    return <ResourceUnavailable resource="os dados da calculadora" />;
+  }
+  const { data: statistics } = statisticsResponse;
+  const { data: historicalProjects } = historyResponse;
   const productivity = mapStatisticsToProductivityProfile(statistics);
   const historicalSamples: PredictionHistorySample[] = (historicalProjects ?? [])
     .filter((project) => project.actual_days !== null)

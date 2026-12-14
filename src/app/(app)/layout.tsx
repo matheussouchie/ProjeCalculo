@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 
 import { AppShell } from "@/components/app/app-shell";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { classifyAuthFailure } from "@/lib/supabase/auth-errors";
+import { getSupabaseRenderContext } from "@/lib/supabase/server";
+import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { getPublicAvatarUrl } from "@/services/profile/avatar.service";
 import { getCurrentUserThemePreference } from "@/services/user-preferences/user-preferences.queries";
 import type { AppUser } from "@/types/auth";
@@ -11,19 +13,13 @@ export default async function ProtectedAppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createSupabaseServerClient();
-
-  if (!supabase) {
-    redirect("/login");
+  const { supabase, user, error, failure } = await getSupabaseRenderContext();
+  if (error) {
+    const authFailure = classifyAuthFailure(error, failure);
+    if (authFailure.kind === "sessionExpired") redirect("/login?reason=expired");
+    return <SessionUnavailable />;
   }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user?.email) {
-    redirect("/login");
-  }
+  if (!supabase || !user?.email) redirect("/login");
 
   const { data: profile } = await supabase
     .from("profiles")

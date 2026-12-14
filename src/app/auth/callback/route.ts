@@ -1,16 +1,32 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isTransientAuthFailure } from "@/lib/supabase/auth-errors";
+import { runAuthOperation } from "@/lib/supabase/auth-operation";
+import { createSupabaseServerContext } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
-  const requestUrl = new URL(request.url);
-  const code = requestUrl.searchParams.get("code");
-  const next = requestUrl.searchParams.get("next") ?? "/dashboard";
+  const { searchParams } = request.nextUrl;
+  const code = searchParams.get("code");
+  const isRecovery = searchParams.get("next") === "/reset-password";
+  const destination = isRecovery ? "/reset-password" : "/dashboard";
+  const failureDestination = isRecovery
+    ? "/recover-password?reason=link"
+    : "/login?reason=link";
 
-  if (code) {
-    const supabase = await createSupabaseServerClient();
-    await supabase?.auth.exchangeCodeForSession(code);
+  const context = code ? await createSupabaseServerContext() : null;
+  if (!context || !code) {
+    return NextResponse.redirect(new URL(failureDestination, request.url));
   }
 
-  return NextResponse.redirect(new URL(next, request.url));
+  const result = await runAuthOperation("exchange_code", context, (auth) =>
+    auth.exchangeCodeForSession(code),
+  );
+  const redirectUrl = new URL(
+    result.failure ? failureDestination : destination,
+    request.url,
+  );
+  if (isTransientAuthFailure(result.failure?.failureKind)) {
+    redirectUrl.searchParams.set("reason", "unavailable");
+  }
+  return NextResponse.redirect(redirectUrl);
 }

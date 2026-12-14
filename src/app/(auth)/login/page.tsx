@@ -2,13 +2,18 @@ import { redirect } from "next/navigation";
 
 import { AuthCard } from "@/components/auth/auth-card";
 import { LoginForm } from "@/components/auth/login-form";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { AuthStatusMessage } from "@/components/auth/auth-status-message";
+import { getSupabaseRenderContext } from "@/lib/supabase/server";
 
-export default async function LoginPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = supabase ? await supabase.auth.getUser() : { data: { user: null } };
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reason?: string }>;
+}) {
+  const [{ user }, { reason }] = await Promise.all([
+    getSupabaseRenderContext(),
+    searchParams,
+  ]);
 
   if (user) {
     redirect("/dashboard");
@@ -22,6 +27,26 @@ export default async function LoginPage() {
       footerLabel="Criar Cadastro"
       footerHref="/signup"
     >
+      {reason === "expired" && (
+        <AuthStatusMessage
+          ok={false}
+          warning
+          message="Sua sessão expirou. Realize o login novamente."
+        />
+      )}
+      {reason === "link" && (
+        <AuthStatusMessage
+          ok={false}
+          message="Não foi possível usar esse link. Abra novamente o link enviado para seu e-mail."
+        />
+      )}
+      {reason === "unavailable" && (
+        <AuthStatusMessage
+          ok={false}
+          warning
+          message="A autenticação está temporariamente indisponível. Tente abrir o link do e-mail novamente em instantes."
+        />
+      )}
       <LoginForm />
     </AuthCard>
   );

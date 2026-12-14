@@ -1,8 +1,10 @@
+import { ResourceUnavailable } from "@/components/feedback/resource-unavailable";
 import { ProjectHistoryList } from "@/components/analytics/project-history-list";
 import { getCurrentUserAnalytics } from "@/services/analytics/user-analytics.queries";
 
 export default async function ProjectsPage() {
-  const { projects } = await getCurrentUserAnalytics();
+  const { projects, projectsUnavailable } = await getCurrentUserAnalytics();
+  if (projectsUnavailable) return <ResourceUnavailable resource="os projetos" />;
 
   return (
     <section className="space-y-6">
