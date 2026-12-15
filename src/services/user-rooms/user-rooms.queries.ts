@@ -1,34 +1,22 @@
 import "server-only";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireSupabaseRenderContext } from "@/lib/supabase/server";
 import {
   getFallbackCalculatorRoomOptions,
   mapUserRoomToCalculatorOption,
-  type UserRoom,
 } from "@/services/user-rooms/user-room-mappers";
 
 export async function getCurrentUserRooms() {
-  const supabase = await createSupabaseServerClient();
+  const { supabase, user } = await requireSupabaseRenderContext();
 
-  if (!supabase) {
-    return [] satisfies UserRoom[];
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return [] satisfies UserRoom[];
-  }
-
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("user_rooms")
     .select("*")
     .eq("user_id", user.id)
     .order("is_active", { ascending: false })
     .order("name", { ascending: true });
 
+  if (error) throw new Error("Falha ao carregar dados de trabalho.");
   return data ?? [];
 }
 

@@ -1,9 +1,13 @@
+"use client";
+
+import { useState } from "react";
 import Image from "next/image";
 
 import { cn } from "@/lib/utils";
 import type { AppUser } from "@/types/auth";
 
 export function UserAvatar({ user, className }: { user: AppUser; className?: string }) {
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string>();
   const initials = user.name
     .split(" ")
     .filter(Boolean)
@@ -18,13 +22,14 @@ export function UserAvatar({ user, className }: { user: AppUser; className?: str
         className,
       )}
     >
-      {user.avatarUrl ? (
+      {user.avatarUrl && user.avatarUrl !== failedAvatarUrl ? (
         <Image
           src={user.avatarUrl}
           alt={`Foto de ${user.name}`}
           fill
           sizes="64px"
           className="object-cover"
+          onError={() => setFailedAvatarUrl(user.avatarUrl ?? undefined)}
           unoptimized
         />
       ) : (

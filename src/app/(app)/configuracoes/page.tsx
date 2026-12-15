@@ -1,21 +1,17 @@
+import { ResourceUnavailable } from "@/components/feedback/resource-unavailable";
 import { ProfileSettingsForm } from "@/components/settings/profile-settings-form";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireSupabaseRenderContext } from "@/lib/supabase/server";
 import { getPublicAvatarUrl } from "@/services/profile/avatar.service";
 
 export default async function SettingsPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = supabase ? await supabase.auth.getUser() : { data: { user: null } };
+  const { supabase, user } = await requireSupabaseRenderContext();
 
-  const { data: profile } =
-    supabase && user
-      ? await supabase
-          .from("profiles")
-          .select("name,email,created_at,avatar_path")
-          .eq("id", user.id)
-          .maybeSingle()
-      : { data: null };
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("name,email,created_at,avatar_path")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (error) return <ResourceUnavailable resource="o perfil" />;
 
   const fallbackName = String(user?.user_metadata?.name ?? "").trim();
   const name = (profile?.name ?? fallbackName) || "Usuário";

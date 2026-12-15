@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "type-check": "tsc --noEmit",
+    "test:auth": "node --test tests/auth-resilience.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

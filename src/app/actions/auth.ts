@@ -3,7 +3,9 @@
 import { redirect } from "next/navigation";
 
 import { getSiteUrl } from "@/lib/site-url";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServerContext } from "@/lib/supabase/server";
+import { runAuthOperation } from "@/lib/supabase/auth-operation";
+import type { AuthFailureKind } from "@/lib/supabase/auth-errors";
 import {
   uploadUserAvatar,
   validateAvatarFile,
@@ -12,6 +14,8 @@ import {
 export type AuthActionState = {
   ok: boolean;
   message?: string;
+  failureKind?: AuthFailureKind;
+  retryAfterMs?: number;
 };
 
 function getString(formData: FormData, key: string) {
@@ -32,28 +36,21 @@ export async function signInAction(
     };
   }
 
-  const supabase = await createSupabaseServerClient();
+  const context = await createSupabaseServerContext();
 
-  if (!supabase) {
+  if (!context) {
     return {
       ok: false,
       message: "Configure as variaveis do Supabase para ativar o acesso.",
     };
   }
 
-  const { error } = await supabase.auth.signInWithPassword({
-    email,
-    password,
-  });
+  const result = await runAuthOperation("sign_in", context, (auth) =>
+    auth.signInWithPassword({ email, password }),
+  );
+  if (result.failure) return result.failure;
 
-  if (error) {
-    return {
-      ok: false,
-      message: "Email ou senha invalidos.",
-    };
-  }
-
-  redirect("/dashboard");
+  return { ok: true };
 }
 
 export async function signUpAction(
@@ -83,30 +80,36 @@ export async function signUpAction(
     };
   }
 
-  const supabase = await createSupabaseServerClient();
+  const context = await createSupabaseServerContext();
 
-  if (!supabase) {
+  if (!context) {
     return {
       ok: false,
       message: "Configure as variaveis do Supabase para ativar o cadastro.",
     };
   }
 
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { name },
-      emailRedirectTo: `${getSiteUrl()}/auth/confirm`,
-    },
-  });
-
-  if (error) {
-    return {
-      ok: false,
-      message: error.message,
-    };
+  const result = await runAuthOperation("sign_up", context, (auth) =>
+    auth.signUp({
+      email,
+      password,
+      options: {
+        data: { name },
+        emailRedirectTo: `${getSiteUrl()}/auth/confirm`,
+      },
+    }),
+  );
+  if (result.failure) {
+    if (result.code === "email_exists" || result.code === "user_already_exists") {
+      return {
+        ok: true,
+        message: "Cadastro criado. Verifique seu email para confirmar o acesso.",
+      };
+    }
+    return result.failure;
   }
+  const { data } = result.response;
+  const { supabase } = context;
 
   let message = "Cadastro criado. Verifique seu email para confirmar o acesso.";
 
@@ -146,29 +149,26 @@ export async function recoverPasswordAction(
     };
   }
 
-  const supabase = await createSupabaseServerClient();
+  const context = await createSupabaseServerContext();
 
-  if (!supabase) {
+  if (!context) {
     return {
       ok: false,
       message: "Configure as variaveis do Supabase para recuperar senha.",
     };
   }
 
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${getSiteUrl()}/auth/callback?next=/reset-password`,
-  });
-
-  if (error) {
-    return {
-      ok: false,
-      message: error.message,
-    };
-  }
+  const result = await runAuthOperation("recover_password", context, (auth) =>
+    auth.resetPasswordForEmail(email, {
+      redirectTo: `${getSiteUrl()}/auth/callback?next=/reset-password`,
+    }),
+  );
+  if (result.failure && result.code !== "user_not_found") return result.failure;
 
   return {
     ok: true,
-    message: "Enviamos as instrucoes para seu email.",
+    message:
+      "Se houver uma conta com esse e-mail, você receberá as instruções para redefinir a senha.",
   };
 }
 
@@ -193,29 +193,32 @@ export async function updatePasswordAction(
     };
   }
 
-  const supabase = await createSupabaseServerClient();
+  const context = await createSupabaseServerContext();
 
-  if (!supabase) {
+  if (!context) {
     return {
       ok: false,
       message: "Configure as variaveis do Supabase para alterar senha.",
     };
   }
 
-  const { error } = await supabase.auth.updateUser({ password });
-
-  if (error) {
-    return {
-      ok: false,
-      message: error.message,
-    };
-  }
+  const result = await runAuthOperation("update_password", context, (auth) =>
+    auth.updateUser({ password }),
+  );
+  if (result.failure) return result.failure;
 
   redirect("/dashboard");
 }
 
 export async function signOutAction() {
-  const supabase = await createSupabaseServerClient();
-  await supabase?.auth.signOut();
+  const context = await createSupabaseServerContext();
+  if (context) {
+    const result = await runAuthOperation("sign_out", context, (auth) =>
+      auth.signOut(),
+    );
+    if (result.failure && result.failure.failureKind !== "sessionExpired") {
+      redirect("/auth/signout-unavailable");
+    }
+  }
   redirect("/login");
 }

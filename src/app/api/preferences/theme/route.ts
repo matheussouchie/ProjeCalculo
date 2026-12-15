@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { classifyAuthFailure } from "@/lib/supabase/auth-errors";
+import { createSupabaseServerContext } from "@/lib/supabase/server";
 
 const themePreferenceSchema = z.object({
   theme: z.enum(["light", "dark"]),
@@ -14,18 +15,26 @@ export async function PUT(request: Request) {
     return Response.json({ message: "Tema inválido." }, { status: 400 });
   }
 
-  const supabase = await createSupabaseServerClient();
+  const context = await createSupabaseServerContext();
 
-  if (!supabase) {
+  if (!context) {
     return Response.json(
       { message: "Configure o Supabase para salvar preferências." },
       { status: 503 },
     );
   }
 
+  const { supabase } = context;
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
+  if (authError) {
+    const failure = classifyAuthFailure(authError, context.getFailure());
+    if (failure.kind !== "sessionExpired") {
+      return Response.json({ message: failure.message }, { status: 503 });
+    }
+  }
 
   if (!user) {
     return Response.json({ message: "Sessão expirada." }, { status: 401 });

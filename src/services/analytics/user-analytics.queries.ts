@@ -1,27 +1,9 @@
 import "server-only";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireSupabaseRenderContext } from "@/lib/supabase/server";
 
 export async function getCurrentUserAnalytics() {
-  const supabase = await createSupabaseServerClient();
-
-  if (!supabase) {
-    return {
-      projects: [],
-      statistics: null,
-    };
-  }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return {
-      projects: [],
-      statistics: null,
-    };
-  }
+  const { supabase, user } = await requireSupabaseRenderContext();
 
   const [projectsResponse, statisticsResponse] = await Promise.all([
     supabase
@@ -45,8 +27,11 @@ export async function getCurrentUserAnalytics() {
     // A completed project supersedes only its real linked estimate. Names and dates
     // are deliberately not used here because they are not a stable relationship.
     projects: projects.filter(
-      (project) => project.actual_days !== null || !completedEstimateIds.has(project.id),
+      (project) =>
+        project.actual_days !== null || !completedEstimateIds.has(project.id),
     ),
     statistics: statisticsResponse.data ?? null,
+    projectsUnavailable: Boolean(projectsResponse.error),
+    statisticsUnavailable: Boolean(statisticsResponse.error),
   };
 }

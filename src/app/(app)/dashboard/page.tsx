@@ -1,3 +1,4 @@
+import { ResourceUnavailable } from "@/components/feedback/resource-unavailable";
 import Link from "next/link";
 
 import { AnalyticsMetricCard } from "@/components/analytics/analytics-metric-card";
@@ -7,7 +8,15 @@ import { buildDashboardAnalytics } from "@/services/analytics/dashboard-analytic
 import { getCurrentUserAnalytics } from "@/services/analytics/user-analytics.queries";
 
 export default async function DashboardPage() {
-  const { projects, statistics } = await getCurrentUserAnalytics();
+  const { projects, statistics, projectsUnavailable, statisticsUnavailable } =
+    await getCurrentUserAnalytics();
+  if (projectsUnavailable || statisticsUnavailable) {
+    return (
+      <ResourceUnavailable
+        resource={projectsUnavailable ? "os projetos" : "as estatísticas"}
+      />
+    );
+  }
   const analytics = buildDashboardAnalytics(projects, statistics);
 
   return (
