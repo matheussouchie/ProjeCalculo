@@ -4,6 +4,11 @@ import { isTransientAuthFailure } from "@/lib/supabase/auth-errors";
 import { runAuthOperation } from "@/lib/supabase/auth-operation";
 import { createSupabaseServerContext } from "@/lib/supabase/server";
 
+function redirectWithinSite(location: string) {
+  // Keep the browser's host so the destination can read the new session cookie.
+  return new NextResponse(null, { status: 307, headers: { Location: location } });
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const code = searchParams.get("code");
@@ -15,18 +20,16 @@ export async function GET(request: NextRequest) {
 
   const context = code ? await createSupabaseServerContext() : null;
   if (!context || !code) {
-    return NextResponse.redirect(new URL(failureDestination, request.url));
+    return redirectWithinSite(failureDestination);
   }
 
   const result = await runAuthOperation("exchange_code", context, (auth) =>
     auth.exchangeCodeForSession(code),
   );
-  const redirectUrl = new URL(
-    result.failure ? failureDestination : destination,
-    request.url,
-  );
   if (isTransientAuthFailure(result.failure?.failureKind)) {
-    redirectUrl.searchParams.set("reason", "unavailable");
+    return redirectWithinSite(
+      isRecovery ? "/recover-password?reason=unavailable" : "/login?reason=unavailable",
+    );
   }
-  return NextResponse.redirect(redirectUrl);
+  return redirectWithinSite(result.failure ? failureDestination : destination);
 }

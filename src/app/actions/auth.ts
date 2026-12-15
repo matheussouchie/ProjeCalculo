@@ -50,7 +50,7 @@ export async function signInAction(
   );
   if (result.failure) return result.failure;
 
-  redirect("/dashboard");
+  return { ok: true };
 }
 
 export async function signUpAction(

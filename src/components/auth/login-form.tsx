@@ -23,12 +23,13 @@ export function LoginForm() {
       try {
         return await signInAction(previous, data);
       } catch (error) {
-        if (!(error instanceof TypeError)) throw error;
+        const connectionFailed = error instanceof TypeError;
         return {
           ok: false,
-          failureKind: "network",
-          message:
-            "Não foi possível estabelecer comunicação com o servidor. Verifique sua conexão e tente novamente.",
+          failureKind: connectionFailed ? "network" : "unavailable",
+          message: connectionFailed
+            ? "Não foi possível estabelecer comunicação com o servidor. Verifique sua conexão e tente novamente."
+            : "Não foi possível concluir o login agora. Tente novamente em instantes.",
         };
       } finally {
         submitting.current = false;
@@ -37,6 +38,11 @@ export function LoginForm() {
     initialState,
   );
   const warning = isTransientAuthFailure(state.failureKind);
+  const busy = isPending || state.ok;
+
+  useEffect(() => {
+    if (state.ok) window.location.replace("/dashboard");
+  }, [state.ok]);
 
   useEffect(() => {
     if (!state.retryAfterMs) return;
@@ -56,13 +62,13 @@ export function LoginForm() {
     <form
       action={formAction}
       onSubmit={(event) => {
-        if (submitting.current || isPending || cooldown) {
+        if (submitting.current || busy || cooldown) {
           event.preventDefault();
           return;
         }
         submitting.current = true;
       }}
-      aria-busy={isPending}
+      aria-busy={busy}
       className="space-y-4"
     >
       <div className="space-y-2">
@@ -101,12 +107,12 @@ export function LoginForm() {
       </div>
       <AuthStatusMessage
         ok={state.ok}
-        message={isPending ? undefined : state.message}
+        message={busy ? undefined : state.message}
         warning={warning}
       />
-      <Button type="submit" className="w-full" disabled={isPending || cooldown}>
-        {isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-        {isPending ? "Entrando…" : warning ? "Tentar novamente" : "Entrar"}
+      <Button type="submit" className="w-full" disabled={busy || cooldown}>
+        {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+        {busy ? "Entrando…" : warning ? "Tentar novamente" : "Entrar"}
       </Button>
     </form>
   );
